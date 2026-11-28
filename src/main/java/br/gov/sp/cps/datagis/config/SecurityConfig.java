@@ -10,6 +10,7 @@ import static br.gov.sp.cps.datagis.seguranca.Permissao.INDICADOR_PUBLICAR;
 import static br.gov.sp.cps.datagis.seguranca.Permissao.INDICADOR_VISUALIZAR;
 import static br.gov.sp.cps.datagis.seguranca.Permissao.LOTE_GERENCIAR;
 import static br.gov.sp.cps.datagis.seguranca.Permissao.LOTE_VISUALIZAR;
+import static br.gov.sp.cps.datagis.seguranca.Permissao.PUBLICACAO_CONFIGURAR;
 import static br.gov.sp.cps.datagis.seguranca.Permissao.QUARENTENA_TRATAR;
 import static br.gov.sp.cps.datagis.seguranca.Permissao.QUARENTENA_VISUALIZAR;
 import static br.gov.sp.cps.datagis.seguranca.Permissao.USUARIO_GERENCIAR;
@@ -78,6 +79,11 @@ public class SecurityConfig {
                 // Indicadores e Gold
                 .requestMatchers(GET, "/api/gold/**", "/api/indicadores/**").hasAuthority(INDICADOR_VISUALIZAR.codigo())
                 .requestMatchers("/api/gold/**", "/api/indicadores/**").hasAuthority(INDICADOR_PUBLICAR.codigo())
+
+                // Configuracao de publicacao (recorte de municipios da demo + limpar a Gold) -
+                // so Administrador (PUBLICACAO_CONFIGURAR), regra especifica antes da geral de
+                // /api/admin/** abaixo (USUARIO_GERENCIAR)
+                .requestMatchers("/api/admin/publicacao/**").hasAuthority(PUBLICACAO_CONFIGURAR.codigo())
 
                 // Administracao de usuarios e roles
                 .requestMatchers("/api/admin/**").hasAuthority(USUARIO_GERENCIAR.codigo())

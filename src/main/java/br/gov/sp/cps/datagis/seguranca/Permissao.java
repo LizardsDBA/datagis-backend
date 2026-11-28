@@ -24,7 +24,8 @@ public enum Permissao {
     INDICADOR_VISUALIZAR("indicador:visualizar", "Ver indicadores, imoveis publicados e status da Gold"),
     INDICADOR_PUBLICAR("indicador:publicar", "Publicar ou recalcular a Gold; configurar tipos de indicador"),
     AUDITORIA_VISUALIZAR("auditoria:visualizar", "Consultar os logs de auditoria"),
-    USUARIO_GERENCIAR("usuario:gerenciar", "Cadastrar usuarios e atribuir perfis e permissoes");
+    USUARIO_GERENCIAR("usuario:gerenciar", "Cadastrar usuarios e atribuir perfis e permissoes"),
+    PUBLICACAO_CONFIGURAR("publicacao:configurar", "Selecionar municipios ativos para a publicacao da Gold e limpar a Gold");
 
     private final String codigo;
     private final String descricao;
