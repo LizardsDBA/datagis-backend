@@ -143,11 +143,15 @@ public class GoldPublicacaoService {
                  WHERE e.geometria IS NOT NULL AND e.id > ?
                  ORDER BY e.id FETCH FIRST ? ROWS ONLY
                 """,
+            // LEFT JOIN + NVL com municipio_publicacao (LIZARDS-64): mesmo filtro da lista
+            // de imoveis de publicarTudo() - ausencia de linha = municipio incluido.
             "IMOVEL_RURAL", """
                 SELECT ir.id, ir.cod_imovel AS cod_natural, ir.cod_imovel AS rotulo, m.cod_ibge AS municipio_cod_ibge,
                        SDO_UTIL.TO_WKTGEOMETRY(ir.geometria) AS wkt, ir.fonte_dado_id, ir.lote_ingestao_id
-                  FROM silver.imovel_rural ir LEFT JOIN silver.municipio m ON m.id = ir.municipio_id
-                 WHERE ir.geometria IS NOT NULL AND ir.id > ?
+                  FROM silver.imovel_rural ir
+                  LEFT JOIN silver.municipio m ON m.id = ir.municipio_id
+                  LEFT JOIN controle.municipio_publicacao mp ON mp.municipio_id = ir.municipio_id
+                 WHERE ir.geometria IS NOT NULL AND ir.id > ? AND NVL(mp.incluir_publicacao, 1) = 1
                  ORDER BY ir.id FETCH FIRST ? ROWS ONLY
                 """,
             // Sem municipio_cod_ibge (CAST NULL, mesmo padrao de AREA_PROTEGIDA): as 3
@@ -339,8 +343,17 @@ public class GoldPublicacaoService {
      * - importante pra uma futura tela de acompanhamento de processos.
      */
     public ResultadoPublicacaoTudo publicarTudo() {
+        // LEFT JOIN + NVL (LIZARDS-64): ausencia de linha em controle.municipio_publicacao
+        // = municipio incluido, mesmo comportamento de hoje (Parana inteiro). So quem foi
+        // desmarcado explicitamente pela tela de Configuracao de Publicacao fica de fora.
         List<String> codigosImovel = jdbcTemplate.queryForList(
-                "SELECT cod_imovel FROM silver.imovel_rural", String.class);
+                """
+                SELECT ir.cod_imovel
+                  FROM silver.imovel_rural ir
+                  LEFT JOIN controle.municipio_publicacao mp ON mp.municipio_id = ir.municipio_id
+                 WHERE NVL(mp.incluir_publicacao, 1) = 1
+                """,
+                String.class);
 
         long publicacaoIndicadoresId = inserirControlePublicacaoIndicadores(codigosImovel.size());
 

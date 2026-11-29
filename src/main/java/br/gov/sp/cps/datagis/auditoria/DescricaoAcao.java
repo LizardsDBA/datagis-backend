@@ -59,6 +59,9 @@ public final class DescricaoAcao {
         ACOES.put("PUT /api/minha-conta", "Editar o proprio nome");
         ACOES.put("PUT /api/minha-conta/senha", "Trocar a propria senha");
         ACOES.put("PUT /api/admin/usuarios/{id}/token-acesso", "Liberar ou bloquear token de acesso do usuario");
+        // Configuracao de publicacao (recorte de municipios da demo)
+        ACOES.put("PUT /api/admin/publicacao/municipios", "Selecionar municipios ativos para a publicacao da Gold");
+        ACOES.put("POST /api/admin/publicacao/limpar-gold", "Limpar todos os dados publicados na Gold");
     }
 
     private static final Map<String, PathPattern> MOLDES = new LinkedHashMap<>();

@@ -77,7 +77,7 @@ class GoldPublicacaoServiceTest {
     @DisplayName("publicar() deve orquestrar publicacao consolidada e atualizar status dos lotes para PROMOVIDO_GOLD")
     void publicar_DeveOrquestrarPublicacaoConsolidadaEAtualizarLotes() {
         when(jdbcTemplate.queryForList(
-                eq("SELECT cod_imovel FROM silver.imovel_rural"),
+                argThat(sql -> sql != null && sql.contains("FROM silver.imovel_rural")),
                 eq(String.class))).thenReturn(Collections.emptyList());
 
         var resultado = service.publicar();
@@ -95,7 +95,7 @@ class GoldPublicacaoServiceTest {
     @DisplayName("publicarTudo() deve registrar falhas resilientes sem abortar execucao")
     void publicarTudo_ComFalhasResilientes_NaoDeveAbortarExecucao() {
         when(jdbcTemplate.queryForList(
-                eq("SELECT cod_imovel FROM silver.imovel_rural"),
+                argThat(sql -> sql != null && sql.contains("FROM silver.imovel_rural")),
                 eq(String.class))).thenReturn(List.of("PR-410010-0001"));
 
         when(jdbcTemplate.execute(any(ConnectionCallback.class)))
@@ -119,7 +119,7 @@ class GoldPublicacaoServiceTest {
     void publicarTudo_ComParalelismoUm_ChamaNaMesmaOrdemDeSubmissao() {
         List<String> codigos = List.of("IMV-A", "IMV-B", "IMV-C", "IMV-D", "IMV-E");
         when(jdbcTemplate.queryForList(
-                eq("SELECT cod_imovel FROM silver.imovel_rural"), eq(String.class)))
+                argThat(sql -> sql != null && sql.contains("FROM silver.imovel_rural")), eq(String.class)))
                 .thenReturn(codigos);
 
         var spyService = spy(new GoldPublicacaoService(jdbcTemplate, simplificador, 1));
@@ -141,7 +141,7 @@ class GoldPublicacaoServiceTest {
     void publicarTudo_ComParalelismoQuatro_ProcessaCadaImovelExatamenteUmaVez() {
         List<String> codigos = IntStream.range(0, 100).mapToObj(i -> "IMV-" + i).toList();
         when(jdbcTemplate.queryForList(
-                eq("SELECT cod_imovel FROM silver.imovel_rural"), eq(String.class)))
+                argThat(sql -> sql != null && sql.contains("FROM silver.imovel_rural")), eq(String.class)))
                 .thenReturn(codigos);
 
         var spyService = spy(new GoldPublicacaoService(jdbcTemplate, simplificador, 4));
@@ -169,7 +169,7 @@ class GoldPublicacaoServiceTest {
         List<String> falhando = List.of("IMV-3", "IMV-7", "IMV-11", "IMV-15", "IMV-19");
 
         when(jdbcTemplate.queryForList(
-                eq("SELECT cod_imovel FROM silver.imovel_rural"), eq(String.class)))
+                argThat(sql -> sql != null && sql.contains("FROM silver.imovel_rural")), eq(String.class)))
                 .thenReturn(codigos);
 
         var spyService = spy(new GoldPublicacaoService(jdbcTemplate, simplificador, 4));
@@ -201,7 +201,7 @@ class GoldPublicacaoServiceTest {
     void publicarTudo_ComParalelismoQuatro_ProgressoFinalBateComOTotal() {
         List<String> codigos = IntStream.range(0, 137).mapToObj(i -> "IMV-" + i).toList();
         when(jdbcTemplate.queryForList(
-                eq("SELECT cod_imovel FROM silver.imovel_rural"), eq(String.class)))
+                argThat(sql -> sql != null && sql.contains("FROM silver.imovel_rural")), eq(String.class)))
                 .thenReturn(codigos);
 
         var spyService = spy(new GoldPublicacaoService(jdbcTemplate, simplificador, 4));
@@ -222,5 +222,21 @@ class GoldPublicacaoServiceTest {
 
         int ultimoSucesso = sucessoCaptor.getAllValues().get(sucessoCaptor.getAllValues().size() - 1);
         assertEquals(137, ultimoSucesso, "a ultima atualizacao de progresso reflete o total final de sucesso");
+    }
+
+    @Test
+    @DisplayName("publicarTudo() filtra os imoveis pela configuracao de publicacao por municipio (LIZARDS-64)")
+    void publicarTudo_FiltraImoveisPelaConfiguracaoDeMunicipioPublicacao() {
+        when(jdbcTemplate.queryForList(
+                argThat(sql -> sql != null && sql.contains("FROM silver.imovel_rural")),
+                eq(String.class))).thenReturn(Collections.emptyList());
+
+        service.publicarTudo();
+
+        verify(jdbcTemplate).queryForList(
+                argThat(sql -> sql != null
+                        && sql.contains("LEFT JOIN controle.municipio_publicacao mp ON mp.municipio_id = ir.municipio_id")
+                        && sql.contains("NVL(mp.incluir_publicacao, 1) = 1")),
+                eq(String.class));
     }
 }
