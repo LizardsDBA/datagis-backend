@@ -18,6 +18,7 @@ import br.gov.sp.cps.datagis.publicacao.MunicipioPublicacaoService.MunicipioPubl
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -28,8 +29,9 @@ class MunicipioPublicacaoServiceTest {
 
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
     private final GoldPublicacaoService goldPublicacaoService = mock(GoldPublicacaoService.class);
+    private final ProgressoLimpezaGoldRegistry progressoRegistry = new ProgressoLimpezaGoldRegistry();
     private final MunicipioPublicacaoService service =
-            new MunicipioPublicacaoService(jdbcTemplate, goldPublicacaoService);
+            new MunicipioPublicacaoService(jdbcTemplate, goldPublicacaoService, progressoRegistry);
 
     @Test
     @SuppressWarnings("unchecked")
@@ -100,14 +102,24 @@ class MunicipioPublicacaoServiceTest {
     }
 
     @Test
-    void limparGoldApagaAsTabelasDeDadoNaOrdemDeFkESemMexerNosCatalogos() {
+    void limparGoldApagaAsTabelasDeDadoNaOrdemDeFkESemMexerNosCatalogosEReportaProgresso() {
         when(goldPublicacaoService.obterStatusConsolidado())
                 .thenReturn(new StatusGoldConsolidado(false, null, List.of()));
         when(jdbcTemplate.update(any(String.class))).thenReturn(3);
 
-        int total = service.limparGold();
+        service.validarPodeLimparGold();
+        progressoRegistry.iniciar(MunicipioPublicacaoService.quantidadeTabelasGold());
+        service.limparGoldAssincrono();
 
-        assertThat(total).isEqualTo(3 * 11);
+        var progresso = progressoRegistry.obter().orElseThrow();
+        assertThat(progresso.fase()).isEqualTo(FaseLimpezaGold.CONCLUIDO);
+        assertThat(progresso.tabelasProcessadas()).isEqualTo(11);
+        assertThat(progresso.totalTabelas()).isEqualTo(11);
+        Map<String, Integer> porTabela = progresso.linhasPorTabela();
+        assertThat(porTabela).hasSize(11);
+        assertThat(porTabela.values().stream().mapToInt(Integer::intValue).sum()).isEqualTo(3 * 11);
+        assertThat(porTabela.get("gold.sobreposicao_publicada")).isEqualTo(3);
+        assertThat(porTabela.get("gold.desmatamento_otimizado")).isEqualTo(3);
         InOrder ordem = inOrder(jdbcTemplate);
         ordem.verify(jdbcTemplate).update(eq("DELETE FROM gold.sobreposicao_publicada"));
         ordem.verify(jdbcTemplate).update(eq("DELETE FROM gold.indicador_resultado"));
@@ -133,8 +145,22 @@ class MunicipioPublicacaoServiceTest {
         when(goldPublicacaoService.obterStatusConsolidado())
                 .thenReturn(new StatusGoldConsolidado(true, null, List.of()));
 
-        assertThatThrownBy(service::limparGold).isInstanceOf(OperacaoEmAndamentoException.class);
+        assertThatThrownBy(service::validarPodeLimparGold).isInstanceOf(OperacaoEmAndamentoException.class);
 
         verify(jdbcTemplate, never()).update(any(String.class));
+    }
+
+    @Test
+    void limparGoldAssincronoRegistraErroNoProgressoSeUmaTabelaFalhar() {
+        progressoRegistry.iniciar(MunicipioPublicacaoService.quantidadeTabelasGold());
+        when(jdbcTemplate.update(eq("DELETE FROM gold.sobreposicao_publicada"))).thenReturn(5);
+        when(jdbcTemplate.update(eq("DELETE FROM gold.indicador_resultado")))
+                .thenThrow(new RuntimeException("Oracle fora do ar"));
+
+        assertThatThrownBy(service::limparGoldAssincrono).isInstanceOf(RuntimeException.class);
+
+        var progresso = progressoRegistry.obter().orElseThrow();
+        assertThat(progresso.fase()).isEqualTo(FaseLimpezaGold.ERRO);
+        assertThat(progresso.mensagemErro()).isEqualTo("Oracle fora do ar");
     }
 }
