@@ -31,6 +31,14 @@ class MunicipioPublicacaoControllerTest {
     }
 
     @Test
+    void listarGeometriaMunicipiosDelegaParaOServico() {
+        Map<String, Object> geoJson = Map.of("type", "FeatureCollection", "features", List.of());
+        when(service.listarGeometriaMunicipios()).thenReturn(geoJson);
+
+        assertThat(controller.listarGeometriaMunicipios()).isSameAs(geoJson);
+    }
+
+    @Test
     void salvarSelecaoDelegaParaOServicoEDevolve204() {
         List<MunicipioPublicacaoRequest> selecao = List.of(new MunicipioPublicacaoRequest(4106902L, false));
 

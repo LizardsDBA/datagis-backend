@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -74,6 +76,49 @@ class MunicipioPublicacaoServiceTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void listarGeometriaMunicipiosLeDaSilverNuncaDaGoldEConverteWktParaGeoJson() throws SQLException {
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<RowMapper<Object>> mapperCaptor = ArgumentCaptor.forClass(RowMapper.class);
+        when(jdbcTemplate.query(sqlCaptor.capture(), mapperCaptor.capture())).thenReturn(List.of());
+
+        var resultado = service.listarGeometriaMunicipios();
+
+        assertThat(sqlCaptor.getValue())
+                .contains("FROM silver.municipio")
+                .contains("SDO_UTIL.TO_WKTGEOMETRY(geometria)")
+                .doesNotContain("gold.");
+        assertThat(resultado.get("type")).isEqualTo("FeatureCollection");
+
+        ResultSet rs = mock(ResultSet.class);
+        when(rs.getLong("cod_ibge")).thenReturn(4106902L);
+        when(rs.getString("nome")).thenReturn("Curitiba");
+        when(rs.getString("wkt")).thenReturn("POLYGON((-49.3 -25.5, -49.2 -25.5, -49.2 -25.4, -49.3 -25.5))");
+
+        var feature = (Map<String, Object>) mapperCaptor.getValue().mapRow(rs, 0);
+        assertThat(feature.get("type")).isEqualTo("Feature");
+        var propriedades = (Map<String, Object>) feature.get("properties");
+        assertThat(propriedades.get("COD_NATURAL")).isEqualTo("4106902");
+        assertThat(propriedades.get("ROTULO")).isEqualTo("Curitiba");
+        var geometria = (Map<String, Object>) feature.get("geometry");
+        assertThat(geometria.get("type")).isEqualTo("Polygon");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void listarGeometriaMunicipiosFalhaClaraSeWktVierInvalidoDaSilver() throws SQLException {
+        ArgumentCaptor<RowMapper<Object>> mapperCaptor = ArgumentCaptor.forClass(RowMapper.class);
+        when(jdbcTemplate.query(any(String.class), mapperCaptor.capture())).thenReturn(List.of());
+        service.listarGeometriaMunicipios();
+
+        ResultSet rs = mock(ResultSet.class);
+        when(rs.getLong("cod_ibge")).thenReturn(4106902L);
+        when(rs.getString("wkt")).thenReturn("isso nao e wkt");
+
+        assertThatThrownBy(() -> mapperCaptor.getValue().mapRow(rs, 0)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void salvarSelecaoLimpaTudoEInsereUmaLinhaPorMunicipio() {
         service.salvarSelecao(List.of(
                 new MunicipioPublicacaoRequest(4106902L, true),
@@ -101,11 +146,19 @@ class MunicipioPublicacaoServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** Sem FK nenhuma apontando pras 11 tabelas - simplifica o teste principal abaixo. */
+    @SuppressWarnings("unchecked")
+    private void semConstraintsParaDesligar() {
+        when(jdbcTemplate.query(any(String.class), any(RowMapper.class), any(Object[].class)))
+                .thenReturn(List.of());
+    }
+
     @Test
-    void limparGoldApagaAsTabelasDeDadoNaOrdemDeFkESemMexerNosCatalogosEReportaProgresso() {
+    void limparGoldTruncaAsTabelasDeDadoNaOrdemESemMexerNosCatalogosEReportaProgresso() {
         when(goldPublicacaoService.obterStatusConsolidado())
                 .thenReturn(new StatusGoldConsolidado(false, null, List.of()));
-        when(jdbcTemplate.update(any(String.class))).thenReturn(3);
+        when(jdbcTemplate.queryForObject(any(String.class), eq(Integer.class))).thenReturn(3);
+        semConstraintsParaDesligar();
 
         service.validarPodeLimparGold();
         progressoRegistry.iniciar(MunicipioPublicacaoService.quantidadeTabelasGold());
@@ -121,23 +174,113 @@ class MunicipioPublicacaoServiceTest {
         assertThat(porTabela.get("gold.sobreposicao_publicada")).isEqualTo(3);
         assertThat(porTabela.get("gold.desmatamento_otimizado")).isEqualTo(3);
         InOrder ordem = inOrder(jdbcTemplate);
-        ordem.verify(jdbcTemplate).update(eq("DELETE FROM gold.sobreposicao_publicada"));
-        ordem.verify(jdbcTemplate).update(eq("DELETE FROM gold.indicador_resultado"));
-        ordem.verify(jdbcTemplate).update(eq("DELETE FROM gold.indicador_versao_fonte"));
-        ordem.verify(jdbcTemplate).update(eq("DELETE FROM gold.imovel_publicado"));
-        ordem.verify(jdbcTemplate).update(eq("DELETE FROM gold.indicador_versao"));
-        ordem.verify(jdbcTemplate).update(eq("DELETE FROM gold.feature_publicada"));
-        ordem.verify(jdbcTemplate).update(eq("DELETE FROM gold.publicacao_camada_mapa_erro"));
-        ordem.verify(jdbcTemplate).update(eq("DELETE FROM gold.publicacao_camada_mapa"));
-        ordem.verify(jdbcTemplate).update(eq("DELETE FROM gold.publicacao_indicadores_erro"));
-        ordem.verify(jdbcTemplate).update(eq("DELETE FROM gold.publicacao_indicadores"));
-        ordem.verify(jdbcTemplate).update(eq("DELETE FROM gold.desmatamento_otimizado"));
+        ordem.verify(jdbcTemplate).execute(eq("TRUNCATE TABLE gold.sobreposicao_publicada"));
+        ordem.verify(jdbcTemplate).execute(eq("TRUNCATE TABLE gold.indicador_resultado"));
+        ordem.verify(jdbcTemplate).execute(eq("TRUNCATE TABLE gold.indicador_versao_fonte"));
+        ordem.verify(jdbcTemplate).execute(eq("TRUNCATE TABLE gold.imovel_publicado"));
+        ordem.verify(jdbcTemplate).execute(eq("TRUNCATE TABLE gold.indicador_versao"));
+        ordem.verify(jdbcTemplate).execute(eq("TRUNCATE TABLE gold.feature_publicada"));
+        ordem.verify(jdbcTemplate).execute(eq("TRUNCATE TABLE gold.publicacao_camada_mapa_erro"));
+        ordem.verify(jdbcTemplate).execute(eq("TRUNCATE TABLE gold.publicacao_camada_mapa"));
+        ordem.verify(jdbcTemplate).execute(eq("TRUNCATE TABLE gold.publicacao_indicadores_erro"));
+        ordem.verify(jdbcTemplate).execute(eq("TRUNCATE TABLE gold.publicacao_indicadores"));
+        ordem.verify(jdbcTemplate).execute(eq("TRUNCATE TABLE gold.desmatamento_otimizado"));
         ordem.verify(jdbcTemplate).update(argThat((String sql) -> sql != null
                 && sql.contains("UPDATE controle.lote_ingestao SET status = 'PROMOVIDO_SILVER'")));
 
-        verify(jdbcTemplate, never()).update(eq("DELETE FROM gold.mapa_camada"));
-        verify(jdbcTemplate, never()).update(eq("DELETE FROM gold.regra_calculo"));
-        verify(jdbcTemplate, never()).update(eq("DELETE FROM gold.tipo_indicador"));
+        verify(jdbcTemplate, never()).execute(argThat((String sql) -> sql != null && sql.contains("gold.mapa_camada")));
+        verify(jdbcTemplate, never()).execute(argThat((String sql) -> sql != null && sql.contains("gold.regra_calculo")));
+        verify(jdbcTemplate, never()).execute(argThat((String sql) -> sql != null && sql.contains("gold.tipo_indicador")));
+    }
+
+    @Test
+    void limparGoldMarcaATabelaComoEmAndamentoAntesDeTruncarNaoSoDepois() {
+        when(jdbcTemplate.queryForObject(any(String.class), eq(Integer.class))).thenReturn(1);
+        semConstraintsParaDesligar();
+        progressoRegistry.iniciar(MunicipioPublicacaoService.quantidadeTabelasGold());
+
+        doAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            if ("TRUNCATE TABLE gold.indicador_resultado".equals(sql)) {
+                var progresso = progressoRegistry.obter().orElseThrow();
+                // Bug corrigido: antes só atualizava DEPOIS do truncate terminar, e a tela
+                // ficava sempre mostrando a tabela anterior como "em andamento" (parecia
+                // travada - achado ao vivo em produção, ver javadoc do método).
+                assertThat(progresso.tabelaAtual()).isEqualTo("gold.indicador_resultado");
+                assertThat(progresso.tabelasProcessadas()).isEqualTo(1);
+            }
+            return null;
+        }).when(jdbcTemplate).execute(any(String.class));
+
+        service.limparGoldAssincrono();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void limparGoldDesabilitaAsConstraintsQueReferenciamAsTabelasAntesDeTruncarEReabilitaDepois() throws SQLException {
+        when(jdbcTemplate.queryForObject(any(String.class), eq(Integer.class))).thenReturn(0);
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<RowMapper<Object>> mapperCaptor = ArgumentCaptor.forClass(RowMapper.class);
+        ArgumentCaptor<Object[]> argsCaptor = ArgumentCaptor.forClass(Object[].class);
+        when(jdbcTemplate.query(sqlCaptor.capture(), mapperCaptor.capture(), argsCaptor.capture()))
+                .thenAnswer(invocation -> {
+                    ResultSet rs = mock(ResultSet.class);
+                    when(rs.getString("dono")).thenReturn("GOLD");
+                    when(rs.getString("tabela")).thenReturn("IMOVEL_PUBLICADO");
+                    when(rs.getString("nome")).thenReturn("SYS_FK_123");
+                    return List.of(mapperCaptor.getValue().mapRow(rs, 0));
+                });
+        progressoRegistry.iniciar(MunicipioPublicacaoService.quantidadeTabelasGold());
+
+        service.limparGoldAssincrono();
+
+        assertThat(sqlCaptor.getValue())
+                .contains("all_constraints")
+                .contains("fk.constraint_type = 'R'")
+                .contains("fk.status = 'ENABLED'")
+                .contains("pk.owner = 'GOLD'");
+        assertThat(argsCaptor.getValue()).contains("SOBREPOSICAO_PUBLICADA", "DESMATAMENTO_OTIMIZADO");
+
+        InOrder ordem = inOrder(jdbcTemplate);
+        ordem.verify(jdbcTemplate).execute(eq("ALTER TABLE GOLD.IMOVEL_PUBLICADO DISABLE CONSTRAINT SYS_FK_123"));
+        ordem.verify(jdbcTemplate).execute(eq("TRUNCATE TABLE gold.sobreposicao_publicada"));
+        ordem.verify(jdbcTemplate).execute(eq("TRUNCATE TABLE gold.desmatamento_otimizado"));
+        ordem.verify(jdbcTemplate).execute(eq("ALTER TABLE GOLD.IMOVEL_PUBLICADO ENABLE CONSTRAINT SYS_FK_123"));
+    }
+
+    @Test
+    void limparGoldReabilitaConstraintsMesmoSeUmTruncateFalharNoMeio() {
+        when(jdbcTemplate.queryForObject(any(String.class), eq(Integer.class))).thenReturn(0);
+        semConstraintsComNome("GOLD", "IMOVEL_PUBLICADO", "SYS_FK_123");
+        progressoRegistry.iniciar(MunicipioPublicacaoService.quantidadeTabelasGold());
+
+        doThrow(new RuntimeException("Oracle fora do ar"))
+                .when(jdbcTemplate).execute(eq("TRUNCATE TABLE gold.indicador_resultado"));
+
+        assertThatThrownBy(service::limparGoldAssincrono).isInstanceOf(RuntimeException.class);
+
+        verify(jdbcTemplate).execute(eq("ALTER TABLE GOLD.IMOVEL_PUBLICADO ENABLE CONSTRAINT SYS_FK_123"));
+        var progresso = progressoRegistry.obter().orElseThrow();
+        assertThat(progresso.fase()).isEqualTo(FaseLimpezaGold.ERRO);
+        assertThat(progresso.mensagemErro()).isEqualTo("Oracle fora do ar");
+    }
+
+    @SuppressWarnings("unchecked")
+    private void semConstraintsComNome(String dono, String tabela, String nome) {
+        when(jdbcTemplate.query(any(String.class), any(RowMapper.class), any(Object[].class)))
+                .thenAnswer(invocation -> {
+                    RowMapper<Object> mapper = invocation.getArgument(1);
+                    ResultSet rs = mock(ResultSet.class);
+                    try {
+                        when(rs.getString("dono")).thenReturn(dono);
+                        when(rs.getString("tabela")).thenReturn(tabela);
+                        when(rs.getString("nome")).thenReturn(nome);
+                        return List.of(mapper.mapRow(rs, 0));
+                    } catch (SQLException e) {
+                        throw new RuntimeException(e);
+                    }
+                });
     }
 
     @Test
@@ -147,15 +290,16 @@ class MunicipioPublicacaoServiceTest {
 
         assertThatThrownBy(service::validarPodeLimparGold).isInstanceOf(OperacaoEmAndamentoException.class);
 
-        verify(jdbcTemplate, never()).update(any(String.class));
+        verify(jdbcTemplate, never()).execute(any(String.class));
     }
 
     @Test
     void limparGoldAssincronoRegistraErroNoProgressoSeUmaTabelaFalhar() {
         progressoRegistry.iniciar(MunicipioPublicacaoService.quantidadeTabelasGold());
-        when(jdbcTemplate.update(eq("DELETE FROM gold.sobreposicao_publicada"))).thenReturn(5);
-        when(jdbcTemplate.update(eq("DELETE FROM gold.indicador_resultado")))
-                .thenThrow(new RuntimeException("Oracle fora do ar"));
+        semConstraintsParaDesligar();
+        when(jdbcTemplate.queryForObject(any(String.class), eq(Integer.class))).thenReturn(5);
+        doThrow(new RuntimeException("Oracle fora do ar"))
+                .when(jdbcTemplate).execute(eq("TRUNCATE TABLE gold.indicador_resultado"));
 
         assertThatThrownBy(service::limparGoldAssincrono).isInstanceOf(RuntimeException.class);
 

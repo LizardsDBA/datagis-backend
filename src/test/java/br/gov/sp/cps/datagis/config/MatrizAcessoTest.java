@@ -94,6 +94,7 @@ class MatrizAcessoTest {
                 Arguments.of("POST", "/api/gold/publicar", Permissao.INDICADOR_PUBLICAR),
                 Arguments.of("PUT", "/api/indicadores/tipos/1", Permissao.INDICADOR_PUBLICAR),
                 Arguments.of("GET", "/api/admin/publicacao/municipios", Permissao.PUBLICACAO_CONFIGURAR),
+                Arguments.of("GET", "/api/admin/publicacao/municipios/geometria", Permissao.PUBLICACAO_CONFIGURAR),
                 Arguments.of("PUT", "/api/admin/publicacao/municipios", Permissao.PUBLICACAO_CONFIGURAR),
                 Arguments.of("POST", "/api/admin/publicacao/limpar-gold", Permissao.PUBLICACAO_CONFIGURAR),
                 Arguments.of("GET", "/api/admin/publicacao/limpar-gold/status", Permissao.PUBLICACAO_CONFIGURAR),

@@ -14,10 +14,10 @@ import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
 
 /** Converte apenas a estrutura espacial, sem expor getters internos do JTS ao Jackson. */
-final class CoberturaGeoJson {
+public final class CoberturaGeoJson {
     private CoberturaGeoJson() {}
 
-    static Map<String, Object> de(Geometry geometria) {
+    public static Map<String, Object> de(Geometry geometria) {
         if (geometria == null) return null;
         if (geometria instanceof Point ponto) {
             return coordenadas("Point", ponto.isEmpty() ? List.of() : posicao(ponto.getCoordinate()));

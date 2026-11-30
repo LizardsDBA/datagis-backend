@@ -4,6 +4,7 @@ import br.gov.sp.cps.datagis.config.OperacaoEmAndamentoException;
 import br.gov.sp.cps.datagis.publicacao.MunicipioPublicacaoService.MunicipioPublicacaoRequest;
 import br.gov.sp.cps.datagis.publicacao.MunicipioPublicacaoService.MunicipioPublicacaoResponse;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,6 +34,16 @@ public class MunicipioPublicacaoController {
     @GetMapping("/municipios")
     public List<MunicipioPublicacaoResponse> listarMunicipios() {
         return service.listarMunicipios();
+    }
+
+    /**
+     * Geometria dos municípios para a tela desenhar o mapa de seleção - vem da Silver, não
+     * da Gold (ver javadoc de {@link MunicipioPublicacaoService#listarGeometriaMunicipios()}),
+     * então funciona mesmo antes da primeira publicação ou logo depois de "Limpar a Gold".
+     */
+    @GetMapping("/municipios/geometria")
+    public Map<String, Object> listarGeometriaMunicipios() {
+        return service.listarGeometriaMunicipios();
     }
 
     @PutMapping("/municipios")
