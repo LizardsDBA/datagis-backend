@@ -44,6 +44,27 @@ public class MinhaContaService {
         return resposta(depois, id);
     }
 
+    /**
+     * Gera o token de acesso (API externa) para o proprio usuario - devolve o valor em
+     * claro uma unica vez (ver {@link TokenAcessoService#gerar}). Nunca vai pro log de
+     * auditoria: so o fato de ter sido gerado, igual a troca de senha.
+     */
+    public String gerarTokenAcesso(String id) {
+        UsuarioResponse usuario = usuarios.buscar(id);
+        String token = tokens.gerar(id, usuario.perfis());
+        Map<String, Object> depois = new LinkedHashMap<>();
+        depois.put("tokenAcesso", "gerado pelo proprio usuario (o valor nao e gravado)");
+        MudancaAuditada.registrar(Map.of(), depois);
+        return token;
+    }
+
+    public void revogarTokenAcesso(String id) {
+        tokens.revogar(id);
+        Map<String, Object> depois = new LinkedHashMap<>();
+        depois.put("tokenAcesso", "revogado pelo proprio usuario");
+        MudancaAuditada.registrar(Map.of(), depois);
+    }
+
     public void trocarSenha(String id, TrocaSenhaRequest dados) {
         if (dados.novaSenha().equals(dados.senhaAtual())) {
             throw new IllegalArgumentException("A nova senha precisa ser diferente da senha atual");
@@ -63,8 +84,9 @@ public class MinhaContaService {
     }
 
     private MinhaContaResponse resposta(UsuarioResponse u, String id) {
+        boolean habilitado = tokens.ativo(id, u.perfis());
         return new MinhaContaResponse(u.id(), u.login(), u.nome(), u.sobrenome(), u.email(), u.ativo(), u.criadoEm(),
-                u.perfis(), tokens.ativo(id, u.perfis()));
+                u.perfis(), habilitado, habilitado && tokens.possuiToken(id));
     }
 
     private static Map<String, Object> nomeCompleto(UsuarioResponse u) {
@@ -85,10 +107,15 @@ public class MinhaContaService {
             boolean ativo,
             Instant criadoEm,
             List<String> perfis,
-            boolean tokenAcessoHabilitado) {
+            boolean tokenAcessoHabilitado,
+            boolean tokenAcessoGerado) {
     }
 
     public record DadosRequest(@NotBlank String nome, @NotBlank String sobrenome) {
+    }
+
+    /** Token gerado - valor em claro, so existe nesta resposta (ver {@link #gerarTokenAcesso}). */
+    public record TokenAcessoResponse(String token) {
     }
 
     public record TrocaSenhaRequest(

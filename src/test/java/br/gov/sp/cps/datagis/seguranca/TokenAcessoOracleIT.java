@@ -36,4 +36,48 @@ class TokenAcessoOracleIT {
         tokens.definir(USUARIO, false, "admin");
         assertThat(tokens.habilitado(USUARIO)).isFalse();
     }
+
+    @Test
+    void salvarHashEBuscarPorHashVaiEVolta() {
+        tokens.definir(USUARIO, true, "admin");
+        assertThat(tokens.possuiToken(USUARIO)).isFalse();
+
+        tokens.salvarHash(USUARIO, "hash-de-teste");
+
+        assertThat(tokens.possuiToken(USUARIO)).isTrue();
+        assertThat(tokens.usuarioDoHash("hash-de-teste")).contains(USUARIO);
+        assertThat(tokens.usuarioDoHash("outro-hash")).isEmpty();
+    }
+
+    @Test
+    void semLiberacaoOHashNaoVale() {
+        tokens.definir(USUARIO, true, "admin");
+        tokens.salvarHash(USUARIO, "hash-de-teste");
+        tokens.definir(USUARIO, false, "admin");
+
+        assertThat(tokens.usuarioDoHash("hash-de-teste")).isEmpty();
+    }
+
+    @Test
+    void desligarApagaOHashGravado() {
+        tokens.definir(USUARIO, true, "admin");
+        tokens.salvarHash(USUARIO, "hash-de-teste");
+
+        tokens.definir(USUARIO, false, "admin");
+        tokens.definir(USUARIO, true, "admin");
+
+        assertThat(tokens.possuiToken(USUARIO)).isFalse();
+        assertThat(tokens.usuarioDoHash("hash-de-teste")).isEmpty();
+    }
+
+    @Test
+    void revogarApagaOHash() {
+        tokens.definir(USUARIO, true, "admin");
+        tokens.salvarHash(USUARIO, "hash-de-teste");
+
+        tokens.revogar(USUARIO);
+
+        assertThat(tokens.possuiToken(USUARIO)).isFalse();
+        assertThat(tokens.habilitado(USUARIO)).isTrue();
+    }
 }

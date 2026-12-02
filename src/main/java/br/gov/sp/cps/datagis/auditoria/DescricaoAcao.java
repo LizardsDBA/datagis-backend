@@ -58,6 +58,8 @@ public final class DescricaoAcao {
         ACOES.put("PUT /api/favoritos", "Salvar favoritos da tela inicial");
         ACOES.put("PUT /api/minha-conta", "Editar o proprio nome");
         ACOES.put("PUT /api/minha-conta/senha", "Trocar a propria senha");
+        ACOES.put("POST /api/minha-conta/token-acesso", "Gerar o proprio token de acesso");
+        ACOES.put("DELETE /api/minha-conta/token-acesso", "Revogar o proprio token de acesso");
         ACOES.put("PUT /api/admin/usuarios/{id}/token-acesso", "Liberar ou bloquear token de acesso do usuario");
         // Configuracao de publicacao (recorte de municipios da demo)
         ACOES.put("PUT /api/admin/publicacao/municipios", "Selecionar municipios ativos para a publicacao da Gold");

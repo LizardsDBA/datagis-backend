@@ -2,12 +2,15 @@ package br.gov.sp.cps.datagis.seguranca;
 
 import br.gov.sp.cps.datagis.seguranca.MinhaContaService.DadosRequest;
 import br.gov.sp.cps.datagis.seguranca.MinhaContaService.MinhaContaResponse;
+import br.gov.sp.cps.datagis.seguranca.MinhaContaService.TokenAcessoResponse;
 import br.gov.sp.cps.datagis.seguranca.MinhaContaService.TrocaSenhaRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,5 +45,20 @@ public class MinhaContaController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void trocarSenha(@AuthenticationPrincipal Jwt usuario, @Valid @RequestBody TrocaSenhaRequest dados) {
         service.trocarSenha(usuario.getSubject(), dados);
+    }
+
+    /**
+     * Gera (ou troca) o token de acesso e devolve o valor em claro - unica vez que ele
+     * aparece em qualquer resposta da API. A tela mostra com um aviso de "copie agora".
+     */
+    @PostMapping("/token-acesso")
+    public TokenAcessoResponse gerarTokenAcesso(@AuthenticationPrincipal Jwt usuario) {
+        return new TokenAcessoResponse(service.gerarTokenAcesso(usuario.getSubject()));
+    }
+
+    @DeleteMapping("/token-acesso")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revogarTokenAcesso(@AuthenticationPrincipal Jwt usuario) {
+        service.revogarTokenAcesso(usuario.getSubject());
     }
 }

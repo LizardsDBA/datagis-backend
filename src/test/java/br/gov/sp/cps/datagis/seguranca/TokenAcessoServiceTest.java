@@ -5,13 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import br.gov.sp.cps.datagis.seguranca.KeycloakAdminClient.KcRole;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class TokenAcessoServiceTest {
@@ -66,6 +70,71 @@ class TokenAcessoServiceTest {
         service.desligarSeNaoAdministrador("u1", "admin");
 
         verify(repositorio).definir("u1", false, "admin");
+    }
+
+    @Test
+    void gerarExigeTokenLiberadoEPerfilAdministrador() {
+        when(repositorio.habilitado("u1")).thenReturn(true);
+
+        String token = service.gerar("u1", List.of("perfil-administrador"));
+
+        assertThat(token).isNotBlank();
+        verify(repositorio).salvarHash(eq("u1"), eq(sha256Hex(token)));
+    }
+
+    @Test
+    void gerarRecusaSemLiberacaoOuSemPerfil() {
+        when(repositorio.habilitado("u1")).thenReturn(false);
+        assertThatThrownBy(() -> service.gerar("u1", List.of("perfil-administrador")))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        when(repositorio.habilitado("u2")).thenReturn(true);
+        assertThatThrownBy(() -> service.gerar("u2", List.of("perfil-analista")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void gerarDuasVezesTrocaOHashCadaVez() {
+        when(repositorio.habilitado("u1")).thenReturn(true);
+
+        String primeiro = service.gerar("u1", List.of("perfil-administrador"));
+        String segundo = service.gerar("u1", List.of("perfil-administrador"));
+
+        assertThat(primeiro).isNotEqualTo(segundo);
+        verify(repositorio).salvarHash("u1", sha256Hex(primeiro));
+        verify(repositorio).salvarHash("u1", sha256Hex(segundo));
+    }
+
+    @Test
+    void usuarioDoTokenConfereOHashNoRepositorio() {
+        String token = "um-token-qualquer";
+        when(repositorio.usuarioDoHash(sha256Hex(token))).thenReturn(Optional.of("u1"));
+
+        assertThat(service.usuarioDoToken(token)).contains("u1");
+        assertThat(service.usuarioDoToken("outro-token")).isEmpty();
+        assertThat(service.usuarioDoToken(null)).isEmpty();
+        assertThat(service.usuarioDoToken("")).isEmpty();
+    }
+
+    @Test
+    void revogarDelegaParaORepositorio() {
+        service.revogar("u1");
+        verify(repositorio).revogar("u1");
+    }
+
+    @Test
+    void possuiTokenDelegaParaORepositorio() {
+        when(repositorio.possuiToken("u1")).thenReturn(true);
+        assertThat(service.possuiToken("u1")).isTrue();
+    }
+
+    private static String sha256Hex(String valor) {
+        try {
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(valor.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 
     @Test
