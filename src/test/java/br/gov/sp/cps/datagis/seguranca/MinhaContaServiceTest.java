@@ -58,12 +58,45 @@ class MinhaContaServiceTest {
     @Test
     void mostraOsDadosEALiberacaoDoToken() {
         when(tokens.ativo(eq("u1"), any())).thenReturn(true);
+        when(tokens.possuiToken("u1")).thenReturn(true);
 
         var conta = service.buscar("u1");
 
         assertThat(conta.login()).isEqualTo("maria");
         assertThat(conta.email()).isEqualTo("maria@x.com");
         assertThat(conta.tokenAcessoHabilitado()).isTrue();
+        assertThat(conta.tokenAcessoGerado()).isTrue();
+    }
+
+    @Test
+    void semLiberacaoNuncaMostraTokenGeradoMesmoQueOUtilsPossuiTokenDigaQueSim() {
+        when(tokens.ativo(eq("u1"), any())).thenReturn(false);
+
+        var conta = service.buscar("u1");
+
+        assertThat(conta.tokenAcessoHabilitado()).isFalse();
+        assertThat(conta.tokenAcessoGerado()).isFalse();
+        verify(tokens, never()).possuiToken(anyString());
+    }
+
+    @Test
+    void gerarTokenDelegaParaOServicoENuncaGravaOValorNoLog() {
+        when(tokens.gerar(eq("u1"), any())).thenReturn("token-gerado-123");
+
+        String token = service.gerarTokenAcesso("u1");
+
+        assertThat(token).isEqualTo("token-gerado-123");
+        assertThat(MudancaAuditadaAcesso.depois(request))
+                .doesNotContain("token-gerado-123")
+                .contains("proprio usuario");
+    }
+
+    @Test
+    void revogarTokenDelegaParaOServico() {
+        service.revogarTokenAcesso("u1");
+
+        verify(tokens).revogar("u1");
+        assertThat(MudancaAuditadaAcesso.depois(request)).contains("revogado");
     }
 
     @Test

@@ -233,6 +233,13 @@ class MatrizAcessoTest {
             if (controller == PegaTudoController.class) {
                 continue;
             }
+            // API externa (/api/externo/**): autenticada por token na query string, numa
+            // SecurityFilterChain separada (SecurityConfigExterno, @Order(1)) que nunca
+            // passa pelo SecurityConfig testado aqui - cobertura propria em
+            // ApiExternaSegurancaTest.
+            if (controller.getPackageName().equals("br.gov.sp.cps.datagis.externo")) {
+                continue;
+            }
             RequestMapping base = AnnotatedElementUtils.findMergedAnnotation(controller, RequestMapping.class);
             String prefixo = base != null && base.path().length > 0 ? base.path()[0] : "";
             for (Method metodo : controller.getDeclaredMethods()) {
